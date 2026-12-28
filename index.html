@@ -245,6 +245,7 @@ async function abrirCamera() {
     try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
     $("camWrap").style.display = "block"; $("camAcoes").classList.remove("hidden");
     aplicarZoom();
+    escanearAutomatico();
   } catch (e) { $("fileFoto").click(); }
 }
 function fecharCamera() {
@@ -285,12 +286,34 @@ function acharCnpj(texto) {
   }
   return null;
 }
+let ocrWorker = null;
 async function ocr(canvas) {
-  const { data } = await Tesseract.recognize(canvas, "por", {
-    tessedit_pageseg_mode: "6",
-    tessedit_char_whitelist: "0123456789./-"
-  });
+  if (!ocrWorker) {
+    ocrWorker = await Tesseract.createWorker("por");
+    await ocrWorker.setParameters({ tessedit_pageseg_mode: "6", tessedit_char_whitelist: "0123456789./-" });
+  }
+  const { data } = await ocrWorker.recognize(canvas);
   return acharCnpj(data.text);
+}
+let escaneando = false;
+async function escanearAutomatico() {
+  if (!stream || escaneando) return;
+  escaneando = true;
+  aviso("Procurando o CNPJ no retângulo... é só enquadrar a numeração.");
+  while (stream) {
+    try {
+      const achado = await ocr(realcar(recortarGuia()));
+      if (achado && stream) {
+        if (navigator.vibrate) navigator.vibrate(120);
+        fecharCamera();
+        $("cnpj").value = fmtCnpj(achado);
+        buscar(achado, false);
+        break;
+      }
+    } catch (e) { break; }
+    await new Promise(r => setTimeout(r, 350));
+  }
+  escaneando = false;
 }
 async function lerImagem(fonte, recorte) {
   aviso("Lendo a foto...");
@@ -310,7 +333,7 @@ async function lerImagem(fonte, recorte) {
   $("cnpj").value = fmtCnpj(achado);
   buscar(achado, false);
 }
-$("btnLer").onclick = () => lerImagem(null, true);
+$("btnLer").onclick = () => { if (!escaneando) lerImagem(null, true); };
 $("fileFoto").onchange = e => { if (e.target.files[0]) lerImagem(e.target.files[0], false); };
 
 /* ---------- fila ---------- */
