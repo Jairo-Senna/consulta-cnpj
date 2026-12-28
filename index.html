@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2a4a">
+<title>Consulta de CNPJ</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #eef2f7; color: #14202e; font-size: 15px; }
+  header { background: #0b2a4a; color: #fff; padding: 10px 14px; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; font-weight: 600; }
+  main { max-width: 560px; margin: 0 auto; padding: 12px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tabs button { flex: 1; padding: 8px; border: 1px solid #c4d2e0; background: #fff; border-radius: 8px; font-size: 14px; cursor: pointer; }
+  .tabs button.on { background: #0b2a4a; color: #fff; border-color: #0b2a4a; }
+  .row { display: flex; gap: 6px; }
+  input[type=text], textarea { flex: 1; padding: 11px; border: 1px solid #b9c9da; border-radius: 8px; font-size: 16px; background: #fff; min-width: 0; }
+  textarea { width: 100%; min-height: 110px; font-size: 15px; }
+  button.act { padding: 11px 14px; border: 0; border-radius: 8px; background: #0b2a4a; color: #fff; font-size: 15px; cursor: pointer; white-space: nowrap; }
+  button.ghost { padding: 11px 12px; border: 1px solid #b9c9da; border-radius: 8px; background: #fff; font-size: 15px; cursor: pointer; white-space: nowrap; }
+  .card { background: #fff; border: 1px solid #d7e1ec; border-radius: 12px; padding: 14px; margin-top: 12px; }
+  .razao { font-size: 17px; font-weight: 700; line-height: 1.25; }
+  .fantasia { color: #33506e; margin-top: 2px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #fff; margin-top: 8px; text-transform: uppercase; letter-spacing: .4px; }
+  .b-ativa { background: #1a8f4a; } .b-inapta { background: #d9a400; } .b-ruim { background: #c0392b; } .b-outra { background: #5b6b7a; }
+  .campo { margin-top: 10px; }
+  .campo small { display: block; color: #6b7d8f; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
+  .campo div { font-size: 15px; line-height: 1.35; }
+  .acoes { display: flex; gap: 6px; margin-top: 14px; }
+  .acoes button, .acoes a { flex: 1; text-align: center; padding: 10px 4px; border-radius: 8px; font-size: 14px; cursor: pointer; text-decoration: none; border: 1px solid #b9c9da; background: #fff; color: #0b2a4a; }
+  .msg { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #fff3cd; border: 1px solid #e6cf7a; font-size: 14px; display: none; }
+  .item { background: #fff; border: 1px solid #d7e1ec; border-radius: 10px; padding: 10px 12px; margin-top: 8px; display: flex; gap: 10px; align-items: center; cursor: pointer; }
+  .item .num { font-weight: 700; color: #0b2a4a; min-width: 26px; }
+  .item .info { flex: 1; min-width: 0; }
+  .item .info b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  .item .info span { font-size: 13px; color: #5b6b7a; }
+  .st { font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .st.fila { color: #8a6d00; } .st.buscando { color: #0b5cad; } .st.pronta { color: #1a8f4a; } .st.erro { color: #c0392b; }
+  #camWrap { display: none; margin-top: 12px; position: relative; background: #000; border-radius: 12px; overflow: hidden; }
+  #cam { width: 100%; display: block; }
+  #guia { position: absolute; left: 8%; right: 8%; top: 42%; height: 16%; border: 3px solid #ffd60a; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); pointer-events: none; }
+  .hidden { display: none !important; }
+  .mini { font-size: 13px; color: #5b6b7a; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header><h1>Consulta de CNPJ</h1></header>
+<main>
+  <div class="tabs">
+    <button id="tabUm" class="on">Uma</button>
+    <button id="tabFila">Fila: várias</button>
+    <button id="tabLista">Lista do dia</button>
+  </div>
+
+  <section id="secUm">
+    <div class="row">
+      <input type="text" id="cnpj" inputmode="numeric" autocomplete="off" placeholder="CNPJ">
+      <button class="ghost" id="btnFoto" title="Foto do CNPJ">📷</button>
+      <button class="act" id="btnConsultar">Consultar</button>
+    </div>
+    <div id="camWrap">
+      <video id="cam" autoplay playsinline muted></video>
+      <div id="guia"></div>
+    </div>
+    <div class="row hidden" id="camAcoes" style="margin-top:8px">
+      <button class="act" id="btnLer" style="flex:1">Ler CNPJ no retângulo</button>
+      <button class="ghost" id="btnFecharCam">Fechar</button>
+    </div>
+    <input type="file" id="fileFoto" accept="image/*" capture="environment" class="hidden">
+    <div class="msg" id="msg"></div>
+    <div id="resultado"></div>
+  </section>
+
+  <section id="secFila" class="hidden">
+    <textarea id="colaLista" placeholder="Cole os CNPJs, um por linha (até 200)"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="act" id="btnFila" style="flex:1">Adicionar à fila</button>
+      <button class="ghost" id="btnLimpar">Limpar prontas</button>
+    </div>
+    <p class="mini" id="filaInfo"></p>
+    <div id="fila"></div>
+  </section>
+
+  <section id="secLista" class="hidden">
+    <div class="row">
+      <input type="text" id="buscaSalva" placeholder="Buscar nas salvas (nome, sócio, CNPJ)">
+    </div>
+    <div id="salvas"></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const soDigitos = s => (s || "").replace(/\D/g, "");
+const fmtCnpj = c => c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+
+function cnpjValido(c) {
+  if (c.length !== 14 || /^(\d)\1+$/.test(c)) return false;
+  for (const t of [12, 13]) {
+    let soma = 0, peso = t - 7;
+    for (let i = 0; i < t; i++) { soma += +c[i] * peso--; if (peso < 2) peso = 9; }
+    const dv = soma % 11 < 2 ? 0 : 11 - (soma % 11);
+    if (dv !== +c[t]) return false;
+  }
+  return true;
+}
+
+/* ---------- cache local ---------- */
+const CACHE_KEY = "consultaCnpjCacheV1";
+const cache = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+function salvarCache() { try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch (e) {} }
+
+/* ---------- fontes gratuitas (base Receita, cache mensal) ---------- */
+const fontes = [
+  { nome: "BrasilAPI", espera: 0, url: c => "https://brasilapi.com.br/api/cnpj/v1/" + c,
+    map: d => ({ razao: d.razao_social, fantasia: d.nome_fantasia, situacao: d.descricao_situacao_cadastral,
+      telefone: d.ddd_telefone_1, socios: (d.qsa || []).map(s => ({ nome: s.nome_socio, qual: s.qualificacao_socio })),
+      endereco: [d.logradouro, d.numero, d.complemento, d.bairro, d.municipio && (d.municipio + "/" + d.uf), d.cep].filter(Boolean).join(", ") }) },
+  { nome: "CNPJ.ws", espera: 21000, url: c => "https://publica.cnpj.ws/cnpj/" + c,
+    map: d => { const e = d.estabelecimento || {}; return { razao: d.razao_social, fantasia: e.nome_fantasia,
+      situacao: e.situacao_cadastral, telefone: e.ddd1 && e.telefone1 ? e.ddd1 + e.telefone1 : "",
+      socios: (d.socios || []).map(s => ({ nome: s.nome, qual: s.qualificacao_socio && s.qualificacao_socio.descricao })),
+      endereco: [[e.tipo_logradouro, e.logradouro].filter(Boolean).join(" "), e.numero, e.complemento, e.bairro,
+        e.cidade && e.estado && (e.cidade.nome + "/" + e.estado.sigla), e.cep].filter(Boolean).join(", ") }; } },
+  { nome: "CNPJá Open", espera: 13000, url: c => "https://open.cnpja.com/office/" + c,
+    map: d => ({ razao: d.company && d.company.name, fantasia: d.alias, situacao: d.status && d.status.text,
+      telefone: d.phones && d.phones[0] ? d.phones[0].area + d.phones[0].number : "",
+      socios: ((d.company && d.company.members) || []).map(m => ({ nome: m.person && m.person.name, qual: m.role && m.role.text })),
+      endereco: d.address ? [d.address.street, d.address.number, d.address.details, d.address.district,
+        d.address.city && (d.address.city + "/" + d.address.state), d.address.zip].filter(Boolean).join(", ") : "" }) }
+];
+let fonteIdx = 0;
+const ultimoUso = fontes.map(() => 0);
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+
+async function consultar(cnpj, forcar) {
+  if (!forcar && cache[cnpj]) return cache[cnpj];
+  let ultimoErro = null;
+  for (let tentativa = 0; tentativa < fontes.length; tentativa++) {
+    const i = (fonteIdx + tentativa) % fontes.length;
+    const f = fontes[i];
+    const falta = f.espera - (Date.now() - ultimoUso[i]);
+    if (falta > 0 && tentativa === 0) { /* outra fonte pode estar livre */ }
+    if (falta > 0) continue;
+    try {
+      ultimoUso[i] = Date.now();
+      const r = await fetch(f.url(cnpj));
+      if (r.status === 429) { ultimoUso[i] = Date.now() + 60000; continue; }
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const dados = f.map(await r.json());
+      if (!dados.razao) throw new Error("sem dados");
+      dados.cnpj = cnpj; dados.fonte = f.nome; dados.quando = Date.now();
+      cache[cnpj] = dados; salvarCache();
+      fonteIdx = (i + 1) % fontes.length;
+      return dados;
+    } catch (e) { ultimoErro = e; }
+  }
+  throw ultimoErro || new Error("limite das fontes, aguarde um pouco");
+}
+
+/* ---------- tela: uma consulta ---------- */
+function badgeClasse(s) {
+  s = (s || "").toLowerCase();
+  if (s.includes("ativa") || s === "ativo") return "b-ativa";
+  if (s.includes("inapta")) return "b-inapta";
+  if (/(suspensa|baixada|bloqueada|nula)/.test(s)) return "b-ruim";
+  return "b-outra";
+}
+function esc(s) { return String(s || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
+function fmtTel(t) { t = soDigitos(t); return t.length >= 10 ? "(" + t.slice(0, 2) + ") " + t.slice(2) : (t || ""); }
+
+function mostrar(d) {
+  const socios = (d.socios || []).filter(s => s.nome);
+  const obs = [d.razao, d.fantasia && ("Fantasia: " + d.fantasia),
+    socios.length && ("Sócio: " + socios.map(s => s.nome).join("; ")),
+    d.telefone && ("Tel: " + fmtTel(d.telefone)), d.situacao, d.endereco].filter(Boolean).join(" | ");
+  $("resultado").innerHTML =
+    '<div class="card">' +
+    '<div class="razao">' + esc(d.razao) + "</div>" +
+    (d.fantasia ? '<div class="fantasia">' + esc(d.fantasia) + "</div>" : "") +
+    '<span class="badge ' + badgeClasse(d.situacao) + '">' + esc(d.situacao || "—") + "</span>" +
+    '<div class="campo"><small>Sócio</small><div>' +
+      (socios.length ? socios.slice(0, 4).map(s => esc(s.nome) + (s.qual ? " <span style='color:#6b7d8f'>(" + esc(s.qual) + ")</span>" : "")).join("<br>") : "Não informado na base") +
+    "</div></div>" +
+    '<div class="campo"><small>Telefone</small><div>' + (d.telefone ? esc(fmtTel(d.telefone)) : "Não informado") + "</div></div>" +
+    '<div class="campo"><small>Endereço</small><div>' + esc(d.endereco || "Não informado") + "</div></div>" +
+    '<div class="campo"><small>CNPJ</small><div>' + fmtCnpj(d.cnpj) + "</div></div>" +
+    '<div class="acoes">' +
+      '<button id="btnCopiar">Copiar observação</button>' +
+      '<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/' + encodeURIComponent(d.endereco || d.razao) + '">Mapa</a>' +
+      '<button id="btnAtualizar">Atualizar</button>' +
+    "</div></div>";
+  $("btnCopiar").onclick = async () => { await navigator.clipboard.writeText(obs); $("btnCopiar").textContent = "Copiado ✓"; };
+  $("btnAtualizar").onclick = () => buscar(d.cnpj, true);
+}
+
+function aviso(txt) { const m = $("msg"); m.textContent = txt || ""; m.style.display = txt ? "block" : "none"; }
+
+async function buscar(cnpj, forcar) {
+  aviso("");
+  $("btnConsultar").disabled = true; $("btnConsultar").textContent = "...";
+  try { mostrar(await consultar(cnpj, forcar)); }
+  catch (e) { aviso("Não consegui consultar agora (" + e.message + "). Espera um pouco e tenta de novo, ou confere no CNPJá."); }
+  $("btnConsultar").disabled = false; $("btnConsultar").textContent = "Consultar";
+  const inp = $("cnpj"); inp.focus(); inp.select();
+}
+
+function consultarDigitado() {
+  const c = soDigitos($("cnpj").value);
+  if (!cnpjValido(c)) { aviso("CNPJ inválido, confere os números."); $("cnpj").focus(); $("cnpj").select(); return; }
+  buscar(c, false);
+}
+$("btnConsultar").onclick = consultarDigitado;
+$("cnpj").addEventListener("keydown", e => { if (e.key === "Enter") consultarDigitado(); });
+
+/* ---------- câmera / foto (OCR no aparelho) ---------- */
+let stream = null;
+async function abrirCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    $("cam").srcObject = stream;
+    $("camWrap").style.display = "block"; $("camAcoes").classList.remove("hidden");
+  } catch (e) { $("fileFoto").click(); }
+}
+function fecharCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; $("camWrap").style.display = "none"; $("camAcoes").classList.add("hidden");
+}
+$("btnFoto").onclick = abrirCamera;
+$("btnFecharCam").onclick = fecharCamera;
+
+async function lerImagem(fonte, recorte) {
+  aviso("Lendo a foto...");
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (recorte) {
+    const v = $("cam");
+    canvas.width = v.videoWidth * 0.84; canvas.height = v.videoHeight * 0.16;
+    ctx.drawImage(v, v.videoWidth * 0.08, v.videoHeight * 0.42, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+  } else {
+    const img = await createImageBitmap(fonte);
+    canvas.width = img.width; canvas.height = img.height;
+    ctx.drawImage(img, 0, 0);
+  }
+  const { data } = await Tesseract.recognize(canvas, "por");
+  const achados = (data.text.match(/[\d][\d.\-\/ ]{12,20}\d/g) || [])
+    .map(soDigitos).filter(cnpjValido);
+  if (!achados.length) { aviso("Não achei um CNPJ válido na foto. Enquadra só a numeração no retângulo e tenta de novo."); return; }
+  fecharCamera();
+  $("cnpj").value = fmtCnpj(achados[0]);
+  buscar(achados[0], false);
+}
+$("btnLer").onclick = () => lerImagem(null, true);
+$("fileFoto").onchange = e => { if (e.target.files[0]) lerImagem(e.target.files[0], false); };
+
+/* ---------- fila ---------- */
+let fila = JSON.parse(localStorage.getItem("consultaCnpjFilaV1") || "[]");
+let processando = false;
+function salvarFila() { localStorage.setItem("consultaCnpjFilaV1", JSON.stringify(fila)); }
+function desenharFila() {
+  const prontas = fila.filter(i => i.st === "pronta").length;
+  $("filaInfo").textContent = fila.length ? prontas + " de " + fila.length + " prontas" : "";
+  $("fila").innerHTML = fila.map((i, n) => {
+    const d = cache[i.cnpj];
+    return '<div class="item" data-n="' + n + '"><div class="num">' + (n + 1) + '</div><div class="info"><b>' +
+      esc(d ? d.razao : fmtCnpj(i.cnpj)) + "</b><span>" +
+      esc(d ? [d.fantasia, d.socios && d.socios[0] && d.socios[0].nome].filter(Boolean).join(" · ") : fmtCnpj(i.cnpj)) +
+      '</span></div><div class="st ' + i.st + '">' +
+      ({ fila: "na fila", buscando: "consultando", pronta: "pronta", erro: "erro" })[i.st] + "</div></div>";
+  }).join("");
+  document.querySelectorAll("#fila .item").forEach(el => el.onclick = () => {
+    const i = fila[+el.dataset.n];
+    if (cache[i.cnpj]) { trocarAba("um"); $("cnpj").value = fmtCnpj(i.cnpj); mostrar(cache[i.cnpj]); }
+  });
+}
+async function processarFila() {
+  if (processando) return; processando = true;
+  for (const item of fila) {
+    if (item.st === "pronta") continue;
+    item.st = "buscando"; desenharFila();
+    for (let tent = 0; tent < 6; tent++) {
+      try { await consultar(item.cnpj, false); item.st = "pronta"; break; }
+      catch (e) { if (tent === 5) item.st = "erro"; else await dormir(15000); }
+    }
+    salvarFila(); desenharFila();
+    await dormir(1200);
+  }
+  processando = false;
+}
+$("btnFila").onclick = () => {
+  const achados = ($("colaLista").value.match(/[\d][\d.\-\/ ]{12,20}\d/g) || []).map(soDigitos).filter(cnpjValido);
+  const novos = [...new Set(achados)].filter(c => !fila.some(i => i.cnpj === c)).slice(0, 200 - fila.length);
+  novos.forEach(c => fila.push({ cnpj: c, st: cache[c] ? "pronta" : "fila" }));
+  $("colaLista").value = "";
+  salvarFila(); desenharFila(); processarFila();
+};
+$("btnLimpar").onclick = () => { fila = fila.filter(i => i.st !== "pronta"); salvarFila(); desenharFila(); };
+
+/* ---------- salvas ---------- */
+function desenharSalvas() {
+  const q = $("buscaSalva").value.toLowerCase();
+  const lista = Object.values(cache)
+    .filter(d => !q || (d.razao + " " + (d.fantasia || "") + " " + d.cnpj + " " + (d.socios || []).map(s => s.nome).join(" ")).toLowerCase().includes(q))
+    .sort((a, b) => (b.quando || 0) - (a.quando || 0));
+  $("salvas").innerHTML = lista.map(d =>
+    '<div class="item" data-c="' + d.cnpj + '"><div class="info"><b>' + esc(d.razao) + "</b><span>" +
+    esc([d.fantasia, fmtCnpj(d.cnpj)].filter(Boolean).join(" · ")) + '</span></div>' +
+    '<span class="badge ' + badgeClasse(d.situacao) + '" style="margin:0">' + esc(d.situacao || "—") + "</span></div>").join("")
+    || '<p class="mini">Nenhuma empresa salva ainda.</p>';
+  document.querySelectorAll("#salvas .item").forEach(el => el.onclick = () => {
+    trocarAba("um"); $("cnpj").value = fmtCnpj(el.dataset.c); mostrar(cache[el.dataset.c]);
+  });
+}
+$("buscaSalva").addEventListener("input", desenharSalvas);
+
+/* ---------- abas ---------- */
+function trocarAba(qual) {
+  for (const [aba, sec] of [["um", "secUm"], ["fila", "secFila"], ["lista", "secLista"]]) {
+    $(sec).classList.toggle("hidden", aba !== qual);
+  }
+  $("tabUm").classList.toggle("on", qual === "um");
+  $("tabFila").classList.toggle("on", qual === "fila");
+  $("tabLista").classList.toggle("on", qual === "lista");
+  if (qual === "lista") desenharSalvas();
+  if (qual === "um") $("cnpj").focus();
+}
+$("tabUm").onclick = () => trocarAba("um");
+$("tabFila").onclick = () => trocarAba("fila");
+$("tabLista").onclick = () => trocarAba("lista");
+
+desenharFila();
+if (fila.some(i => i.st !== "pronta")) processarFila();
+$("cnpj").focus();
+</script>
+</body>
+</html>
