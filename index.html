@@ -38,8 +38,11 @@
   .st { font-size: 12px; font-weight: 700; white-space: nowrap; }
   .st.fila { color: #8a6d00; } .st.buscando { color: #0b5cad; } .st.pronta { color: #1a8f4a; } .st.erro { color: #c0392b; }
   #camWrap { display: none; margin-top: 12px; position: relative; background: #000; border-radius: 12px; overflow: hidden; }
-  #cam { width: 100%; display: block; }
-  #guia { position: absolute; left: 8%; right: 8%; top: 42%; height: 16%; border: 3px solid #ffd60a; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); pointer-events: none; }
+  #cam { width: 100%; display: block; transform-origin: center center; }
+  #guia { position: absolute; left: 4%; right: 4%; top: 43%; height: 14%; border: 3px solid #ffd60a; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,.45); pointer-events: none; }
+  #zoomBar { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; align-items: center; }
+  #zoomBar button { width: 42px; height: 42px; border: 0; border-radius: 50%; background: rgba(11,42,74,.85); color: #fff; font-size: 20px; cursor: pointer; }
+  #zoomNivel { color: #fff; background: rgba(0,0,0,.55); padding: 3px 8px; border-radius: 999px; font-size: 13px; }
   .hidden { display: none !important; }
   .mini { font-size: 13px; color: #5b6b7a; margin-top: 8px; }
 </style>
@@ -62,6 +65,7 @@
     <div id="camWrap">
       <video id="cam" autoplay playsinline muted></video>
       <div id="guia"></div>
+      <div id="zoomBar"><span id="zoomNivel">2x</span><button id="zoomMenos" type="button">−</button><button id="zoomMais" type="button">+</button></div>
     </div>
     <div class="row hidden" id="camAcoes" style="margin-top:8px">
       <button class="act" id="btnLer" style="flex:1">Ler CNPJ no retângulo</button>
@@ -217,12 +221,30 @@ $("btnConsultar").onclick = consultarDigitado;
 $("cnpj").addEventListener("keydown", e => { if (e.key === "Enter") consultarDigitado(); });
 
 /* ---------- câmera / foto (OCR no aparelho) ---------- */
-let stream = null;
+let stream = null, zoom = 2, zoomOtico = false;
+async function aplicarZoom() {
+  $("zoomNivel").textContent = zoom + "x";
+  const track = stream && stream.getVideoTracks()[0];
+  const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+  if (caps.zoom) {
+    zoomOtico = true;
+    $("cam").style.transform = "";
+    try { await track.applyConstraints({ advanced: [{ zoom: Math.min(zoom, caps.zoom.max) }] }); } catch (e) {}
+  } else {
+    zoomOtico = false;
+    $("cam").style.transform = "scale(" + zoom + ")";
+  }
+}
+$("zoomMais").onclick = () => { zoom = Math.min(4, zoom + 0.5); aplicarZoom(); };
+$("zoomMenos").onclick = () => { zoom = Math.max(1, zoom - 0.5); aplicarZoom(); };
 async function abrirCamera() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } } });
     $("cam").srcObject = stream;
+    const track = stream.getVideoTracks()[0];
+    try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
     $("camWrap").style.display = "block"; $("camAcoes").classList.remove("hidden");
+    aplicarZoom();
   } catch (e) { $("fileFoto").click(); }
 }
 function fecharCamera() {
@@ -232,26 +254,61 @@ function fecharCamera() {
 $("btnFoto").onclick = abrirCamera;
 $("btnFecharCam").onclick = fecharCamera;
 
+function recortarGuia() {
+  const v = $("cam"), z = zoomOtico ? 1 : zoom;
+  // guia na tela: left 4%, largura 92%, top 43%, altura 14% da área visível
+  const sx = v.videoWidth * ((0.5 - 0.5 / z) + 0.04 / z);
+  const sy = v.videoHeight * ((0.5 - 0.5 / z) + 0.43 / z);
+  const sw = v.videoWidth * 0.92 / z, sh = v.videoHeight * 0.14 / z;
+  const canvas = document.createElement("canvas");
+  canvas.width = 1800; canvas.height = Math.round(1800 * sh / sw);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+function realcar(canvas) {
+  const ctx = canvas.getContext("2d");
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    g = Math.max(0, Math.min(255, (g - 128) * 1.6 + 128));
+    d[i] = d[i + 1] = d[i + 2] = g;
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+function acharCnpj(texto) {
+  const digitos = soDigitos(texto);
+  for (let i = 0; i + 14 <= digitos.length; i++) {
+    const c = digitos.slice(i, i + 14);
+    if (cnpjValido(c)) return c;
+  }
+  return null;
+}
+async function ocr(canvas) {
+  const { data } = await Tesseract.recognize(canvas, "por", {
+    tessedit_pageseg_mode: "6",
+    tessedit_char_whitelist: "0123456789./-"
+  });
+  return acharCnpj(data.text);
+}
 async function lerImagem(fonte, recorte) {
   aviso("Lendo a foto...");
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
+  let achado = null;
   if (recorte) {
-    const v = $("cam");
-    canvas.width = v.videoWidth * 0.84; canvas.height = v.videoHeight * 0.16;
-    ctx.drawImage(v, v.videoWidth * 0.08, v.videoHeight * 0.42, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+    achado = await ocr(realcar(recortarGuia()));
+    if (!achado) achado = await ocr(recortarGuia());
   } else {
     const img = await createImageBitmap(fonte);
+    const canvas = document.createElement("canvas");
     canvas.width = img.width; canvas.height = img.height;
-    ctx.drawImage(img, 0, 0);
+    canvas.getContext("2d").drawImage(img, 0, 0);
+    achado = await ocr(canvas);
   }
-  const { data } = await Tesseract.recognize(canvas, "por");
-  const achados = (data.text.match(/[\d][\d.\-\/ ]{12,20}\d/g) || [])
-    .map(soDigitos).filter(cnpjValido);
-  if (!achados.length) { aviso("Não achei um CNPJ válido na foto. Enquadra só a numeração no retângulo e tenta de novo."); return; }
+  if (!achado) { aviso("Não achei um CNPJ válido. Chega mais perto, usa o + pra dar zoom até a numeração encher o retângulo amarelo e tenta de novo."); return; }
   fecharCamera();
-  $("cnpj").value = fmtCnpj(achados[0]);
-  buscar(achados[0], false);
+  $("cnpj").value = fmtCnpj(achado);
+  buscar(achado, false);
 }
 $("btnLer").onclick = () => lerImagem(null, true);
 $("fileFoto").onchange = e => { if (e.target.files[0]) lerImagem(e.target.files[0], false); };
